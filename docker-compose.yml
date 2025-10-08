@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  # MLflow tracking server
+  mlflow-server:
+    build: .
+    container_name: mlflow-server
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlruns:/app/mlruns
+      - ./mlartifacts:/app/mlartifacts
+    command: >
+      mlflow server 
+      --host 0.0.0.0 
+      --port 5000
+      --backend-store-uri file:///app/mlruns
+      --artifacts-destination file:///app/mlartifacts
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - mlflow-network
+
+  # Training service (don't auto-start, run manually when ready)
+  trainer:
+    build: .
+    container_name: mlflow-trainer
+    volumes:
+      - ./mlruns:/app/mlruns
+      - ./model_definition.py:/app/model_definition.py
+      - ./train.py:/app/train.py
+      - ./predict.py:/app/predict.py
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow-server:5000
+    depends_on:
+      mlflow-server:
+        condition: service_healthy
+    networks:
+      - mlflow-network
+    # Don't auto-start - user will run manually
+    profiles:
+      - manual
+
+networks:
+  mlflow-network:
+    driver: bridge
+
